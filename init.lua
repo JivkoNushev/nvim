@@ -678,14 +678,10 @@ require('lazy').setup({
       --  - settings (table): Override the default settings passed when initializing the server.
       --        For example, to see the options for `lua_ls`, you could go to: https://luals.github.io/wiki/settings/
       local servers = {
+        -- clangd command/flags live in `after/lsp/clangd.lua` (ESP-IDF: esp-clangd
+        -- + --resource-dir + --query-driver). Here we only add cmp capabilities.
         clangd = {
-          on_attach = on_attach,
           capabilities = capabilities,
-          cmd = {
-            'clangd',
-            '--background-index',
-            '-j=12',
-          },
         },
         -- pyright = {},
         -- rust_analyzer = {},
@@ -736,17 +732,17 @@ require('lazy').setup({
       require('mason-lspconfig').setup {
         ensure_installed = {}, -- explicitly set to an empty table (Kickstart populates installs via mason-tool-installer)
         automatic_installation = false,
-        handlers = {
-          function(server_name)
-            local server = servers[server_name] or {}
-            -- This handles overriding only values explicitly passed
-            -- by the server configuration above. Useful when disabling
-            -- certain features of an LSP (for example, turning off formatting for ts_ls)
-            server.capabilities = vim.tbl_deep_extend('force', {}, capabilities, server.capabilities or {})
-            require('lspconfig')[server_name].setup(server)
-          end,
-        },
       }
+
+      -- mason-lspconfig v2 dropped the `handlers` option, so apply the `servers`
+      -- overrides through Neovim's native LSP API instead. Without this the
+      -- `clangd` block above (esp-clangd cmd, query-driver) is silently ignored
+      -- and the stock `clangd` from PATH is used.
+      for server_name, server in pairs(servers) do
+        server.capabilities = vim.tbl_deep_extend('force', {}, capabilities, server.capabilities or {})
+        vim.lsp.config(server_name, server)
+        vim.lsp.enable(server_name)
+      end
     end,
   },
 
